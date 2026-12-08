@@ -1,6 +1,8 @@
 name: CodeQL
 
 on:
+  push:
+    branches: [main] # so alerts for the default branch show on the Security tab
   pull_request:
     branches: [main]
   schedule:
@@ -17,16 +19,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [go, java-kotlin, javascript-typescript]
+        include:
+          - language: go
+            build-mode: autobuild
+          # autobuild only looks for a build file at the repository root; the
+          # three Maven projects live under do-it-yourself/src/, so they are
+          # compiled explicitly below.
+          - language: java-kotlin
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: github/codeql-action/init@6f5948dfacef28e207b48d0905cf90c03365536d # v3
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
 
-      - uses: github/codeql-action/autobuild@6f5948dfacef28e207b48d0905cf90c03365536d # v3
+      # Must run after init so CodeQL can observe the compiler. "clean" makes
+      # sure every class is really compiled rather than skipped as up to date.
+      - name: Compile Maven services
+        if: matrix.build-mode == 'manual'
+        run: |
+          for svc in ui cart orders; do
+            (cd do-it-yourself/src/$svc && ./mvnw -B clean compile)
+          done
 
-      - uses: github/codeql-action/analyze@6f5948dfacef28e207b48d0905cf90c03365536d # v3
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"
