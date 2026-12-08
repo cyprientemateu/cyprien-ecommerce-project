@@ -460,11 +460,63 @@ GitOps, Git → cluster:
 
 ---
 
-# 📊 Current Capabilities (as of Session 9)
+# SESSION 10 — 2026-12-08 — The Pipeline Had Been Red for a Month
+
+## Objective
+A GitHub email reported a failed CodeQL run. I set out to find out why — and found that it was the smallest of the problems.
+
+## What I Did
+
+### What was actually broken
+| Failure | Cause | Since |
+|---|---|---|
+| CodeQL `java-kotlin` | `autobuild` looks for a build file at the repo root; the three Maven projects are under `do-it-yourself/src/` | **Every run since 2026-09-07 (14 of 14)** — Java had never been analyzed by CodeQL |
+| CI `Unit tests (cart)` | Testcontainers 1.17.6 speaks Docker API 1.32; GitHub's runners now require at least 1.40 | 2026-11-05 (last green: 2026-10-04) |
+| CI secrets scan (manual run) | A manual run scans the whole history and reported 9 findings; push runs only scan the new commits | Seen on 2026-12-01 |
+
+Because `build-and-push` depends on the tests, the failing `cart` test also meant SonarCloud, all image builds and the CD notification had been **skipped** for a month. I had assumed my 11-05 and 11-06 pushes were green and never opened the Actions tab.
+
+### Fixes
+- **CodeQL:** `build-mode: manual` for Java, compiling `ui`, `cart` and `orders` with JDK 17; added a `push` trigger on `main`; upgraded to CodeQL Action v4.39.5, pinned by commit SHA.
+- **`cart`:** Testcontainers 1.17.6 → 1.21.4.
+- **Secrets findings:** reviewed each one before ignoring anything. Six were `sonar.projectKey` (a public identifier) and one a truncated example key in the upstream RabbitMQ chart README — false positives. Two were Kubernetes `Secret` objects holding the demo database password — a real detection of a known, accepted gap, not a false positive. Added `.gitleaksignore` listing exactly those nine fingerprints, with the reason for each, so anything new is still reported. No credential needed rotating.
+
+### Fixing one failure uncovered the next two
+With the tests passing, SonarCloud ran for the first time in two months and failed with `403`. SonarCloud removes tokens that have no expiration date after 60 days of inactivity, and mine had last been used on 10-04 — idle because the broken tests stopped the pipeline before it reached SonarCloud. After a new token, everything passed up to the very last step, where the CD notification failed with `Bad credentials`: `CD_REPO_DISPATCH_TOKEN` was no longer valid either (most likely expired). I replaced it with a fine-grained token limited to the automation repo with `Contents: Read and write`.
+
+### Verification
+- CodeQL: Go, Java and JavaScript/TypeScript all succeeded.
+- Manual CI run: `.gitleaksignore` picked up, **144 commits scanned, no leaks found**; unit tests for all five services passed; SonarCloud passed; all 11 images built and pushed.
+- Re-running the single failed job after replacing the dispatch token: `Notify automation repo` succeeded — the whole pipeline green again.
+
+### What SonarCloud reports
+The quality gate shows **Passed**, which is not the same as clean: Security **D (46 issues)**, Reliability **C (108)**, Maintainability **A (320)**, hotspots 100% reviewed, duplications 8.6%, and **coverage 0.0%**. Coverage is zero because no job or `pom.xml` produces a coverage report for Sonar to read — it was never measured. These findings are not triaged yet.
+
+## Capabilities at this point
+- CI green end to end again, including image publication and the CD notification
+- CodeQL analyzes all three language groups on push, PR and weekly
+- A full-history secrets scan passes, with every ignored finding documented
+
+## Lessons Learned
+- **A push is not done until its pipeline is.** I treated "pushed" as "passed" twice. Check the run, or turn on failure notifications and read them.
+- **A failing early job hides everything behind it.** Skipped jobs look harmless but are unverified: two dead credentials sat behind one broken test.
+- **Things rot without any code change.** A runner upgrade broke a test library, and idle or expiring tokens stopped working. A pipeline needs to run regularly to be trusted.
+- **Weekly scheduled failures are easy to ignore.** CodeQL failed 14 times before I looked.
+- **Review a secret-scanner finding before silencing it**, and ignore specific fingerprints rather than whole files or rules. Say plainly which ignores are false positives and which are accepted risk.
+- **A push scan and a full-history scan answer different questions.** Run the full one occasionally.
+- **`Passed` is a statement about the quality gate**, not about the 46 security issues next to it.
+
+## 📸 Evidence
+- [SonarCloud analyzing again — gate `Passed`, with the open issue counts and 0.0% coverage](../images/screenshots/s10-sonarcloud-analysis-restored.png)
+
+---
+
+# 📊 Current Capabilities (as of Session 10)
 
 ## Done
 - Both repos on stable, corruption-free git, outside OneDrive sync
-- Consolidated, single-source-of-truth CI pipeline, verified with a fully green live run
+- Consolidated, single-source-of-truth CI pipeline, verified with a fully green live run (restored 2026-12-08 after a month red, Session 10)
+- CodeQL analysis of Go, Java and JavaScript/TypeScript on push, PR and weekly
 - Real unit tests running per service, all image variants build/scan/sign/push successfully
 - `repository_dispatch` fires successfully to the automation repo on every push to `main`
 - Local kind cluster + ArgoCD running and stable
@@ -485,6 +537,8 @@ GitOps, Git → cluster:
 - Report-only CI findings (Semgrep, Trivy, govulncheck: 39, npm audit: 96) not yet triaged
 - Spring Boot Actuator fully exposed on `cart`/`orders`/`ui`; `checkout` has no unit test coverage
 - `revive-production` Application not yet pointed at a real release artifact
+- SonarCloud findings (46 security, 108 reliability at 2026-12-08) not triaged; test coverage is not measured at all
+- Nothing warns before the CI tokens (SonarCloud, Docker Hub, CD dispatch) expire
 - ArgoCD's `prune` (deleting a resource that is removed from Git) has not been exercised — only replica-count changes were tested
 - ArgoCD finds changes by polling (about every 3 minutes); there is no GitHub webhook
 - No readiness probes on the app charts, so ArgoCD `Healthy` / `1/1 Running` does not prove a service is actually ready
@@ -500,6 +554,8 @@ GitOps, Git → cluster:
 - Exercise ArgoCD `prune` deliberately: remove a small resource from the chart, push, and confirm ArgoCD deletes it from the cluster
 - Triage the report-only findings (Semgrep, Trivy, govulncheck, npm audit): fix the Spring Boot Actuator over-exposure, decide on a remediation plan for the frozen npm/Go dependency baselines before flipping any gate to blocking
 - Write real unit test coverage for `checkout`
+- Triage the SonarCloud security issues, and feed coverage reports (JaCoCo, Go cover, lcov) to SonarCloud so coverage is measured
+- Note each CI token's expiry date and renew before it lapses; update actions that still target Node.js 20
 
 ## Mid-Term
 - Add NetworkPolicies (with an explicit note on kind's default CNI not enforcing them without Calico), Pod Security Admission labels on namespaces, and fix the `assets` service's inconsistent security context

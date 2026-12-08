@@ -142,12 +142,14 @@ cyprien-ecommerce-project/
 
 ## ✅ Current Capabilities
 
-See [`docs/ENGINEERING_JOURNAL.md`](docs/ENGINEERING_JOURNAL.md#-current-capabilities-as-of-session-9) for the full, kept-up-to-date snapshot. As of the latest session:
+See [`docs/ENGINEERING_JOURNAL.md`](docs/ENGINEERING_JOURNAL.md#-current-capabilities-as-of-session-10) for the full, kept-up-to-date snapshot. As of the latest session:
 
 - Consolidated CI pipeline, replacing three overlapping legacy Jenkinsfiles — **verified with a fully green, end-to-end run**
 - Real per-service unit tests, including `cart`'s DynamoDB-dependent tests (a legacy test-skipping bug is fixed)
 - Secrets scanning, dual SAST, per-language SCA, container image scanning, SBOM generation, and image signing all running on every push; all 11 image variants build and push successfully to Docker Hub
+- CodeQL analyzes Go, Java and JavaScript/TypeScript on push, PR and weekly
 - `repository_dispatch` successfully notifies the automation repo on every push to `main`
+- SonarCloud's quality gate passes, but its security and reliability findings are not triaged yet and test coverage is not measured (journal Session 10)
 - **Full deployment pipeline working end to end**: a local kind cluster + ArgoCD run all 11 services from personal Docker Hub images, managed declaratively from the automation repo — see that repo's README for the chart/GitOps details
 - **Verified by the application, not just by pod status**: `orders` reports `UP` on `/actuator/health`, and a real browser checkout was persisted in its MariaDB. ArgoCD's behaviour was exercised in both directions — a Git change rolled out to the cluster without touching `kubectl`, and a manual cluster change was reverted by `selfHeal` (journal Sessions 8–9, with screenshots)
 - Next up: the `repository_dispatch` receiving workflow (image tag bumps are still manual), Sealed Secrets for the two remaining plaintext-ish datastore credentials, and triaging the report-only findings — see the journal's roadmap
