@@ -1,0 +1,24 @@
+# Reviewed gitleaks findings (2026-12-08), one fingerprint per line:
+#   <commit>:<file>:<rule>:<line>
+# Only these exact historical findings are ignored. A new secret - even in the
+# same file - has a different fingerprint and is still reported.
+# Do not add a line here without checking what the finding actually is.
+
+# FALSE POSITIVE: sonar.projectKey is a public project identifier, not a credential.
+d67c67770e251640e72e47cf52310aa1ba6d928f:sonar-project.properties:generic-api-key:2
+6f8c1d0744afc1402619794dd57c00691c9a9e6e:sonar-project.properties:generic-api-key:2
+6f8c1d0744afc1402619794dd57c00691c9a9e6e:sonar-project.properties2:generic-api-key:2
+d4c703987205545f1ef3f50a8cf82677694d1181:sonar-project.properties:generic-api-key:2
+478f80605b3e752aef3a3325fdcda38195f9b868:sonar-project.properties:generic-api-key:2
+59c2d08ddcb9b59119c2b2f08914501511e27658:sonar-project.properties1:generic-api-key:2
+
+# FALSE POSITIVE: truncated documentation example in the upstream Bitnami
+# RabbitMQ chart README, not a usable key.
+1a086727e6edef06075eb208409123431d4c117d:do-it-yourself/helm-chart/rabbitmq/README.md:private-key:491
+
+# ACCEPTED RISK, NOT a false positive: Kubernetes Secrets holding the demo
+# database password. Local demo cluster only; never reuse these values.
+# To be replaced with Sealed Secrets (see the roadmap in docs/ENGINEERING_JOURNAL.md),
+# after which these two lines stay only because the values remain in git history.
+1a086727e6edef06075eb208409123431d4c117d:do-it-yourself/helm-chart/catalog/templates/secret.yaml:kubernetes-secret-yaml:2
+1a086727e6edef06075eb208409123431d4c117d:do-it-yourself/helm-chart/orders/templates/secret.yaml:kubernetes-secret-yaml:2
